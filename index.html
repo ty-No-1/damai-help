@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>大麦抢票助手</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+    background: linear-gradient(135deg, #fdf6f0 0%, #fdf0f3 100%);
+    min-height: 100vh;
+    color: #333;
+  }
+  .container { max-width: 860px; margin: 0 auto; padding: 28px 16px 60px; }
+  header { text-align: center; margin-bottom: 24px; }
+  header h1 {
+    font-size: 30px; color: #e02e24; letter-spacing: 2px;
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+  }
+  header .sub { color: #888; font-size: 13px; margin-top: 6px; }
+  .badge {
+    display: inline-block; padding: 4px 12px; border-radius: 20px;
+    font-size: 12px; font-weight: 600; margin-top: 10px;
+  }
+  .badge.ok { background: #e8f7ee; color: #16a34a; }
+  .badge.warn { background: #fef3c7; color: #b45309; }
+
+  .card {
+    background: #fff; border-radius: 16px; padding: 20px 22px; margin-bottom: 18px;
+    box-shadow: 0 4px 18px rgba(224, 46, 36, 0.06);
+    border: 1px solid #f5e6e4;
+  }
+  .card-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .step-num {
+    width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0;
+    background: #e02e24; color: #fff; font-weight: 700; font-size: 17px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .card-title { font-size: 18px; font-weight: 700; }
+  .card-desc { color: #777; font-size: 13px; margin-top: 3px; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 12px; }
+  input[type="datetime-local"] {
+    flex: 1; min-width: 240px; padding: 10px 12px; font-size: 15px;
+    border: 1.5px solid #ddd; border-radius: 10px; outline: none;
+    transition: border .2s;
+  }
+  input[type="datetime-local"]:focus { border-color: #e02e24; }
+  .quantity { display:flex; align-items:center; gap:8px; font-size:14px; }
+  .quantity input { width:64px; padding:10px 4px; border:1.5px solid #ddd; border-radius:10px; font-size:16px; text-align:center; }
+  .quantity input:focus { outline:2px solid #e02e24; }
+  .btn {
+    padding: 11px 22px; border: none; border-radius: 10px; cursor: pointer;
+    font-size: 15px; font-weight: 700; color: #fff; transition: all .18s;
+    display: inline-flex; align-items: center; gap: 6px; user-select: none;
+  }
+  .btn:disabled { opacity: .55; cursor: not-allowed; }
+  .btn-red { background: linear-gradient(135deg, #f04537, #e02e24); }
+  .btn-red:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(224,46,36,.3); }
+  .btn-blue { background: linear-gradient(135deg, #3b82f6, #2563eb); }
+  .btn-blue:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(37,99,235,.3); }
+  .btn-green { background: linear-gradient(135deg, #22c55e, #16a34a); }
+  .btn-green:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(22,163,74,.3); }
+  .btn-gray { background: #9ca3af; }
+  #watchState { margin-top:12px; padding:12px; background:#eef6ff; border-radius:10px; color:#1e429f; line-height:1.6; font-size:14px; }
+  #watchState.changed { background:#fff3cd; color:#854d0e; }
+  #stopWatchBtn[hidden], #watchBtn[hidden] { display:none; }
+
+  .tip-box {
+    background: #fff8e6; border: 1px dashed #eab308; border-radius: 10px;
+    padding: 10px 14px; font-size: 13px; color: #92400e; margin-top: 12px; line-height: 1.7;
+  }
+  .info-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px 18px;
+    margin-top: 12px; font-size: 13px; color: #666;
+  }
+  .info-grid .k { color: #999; margin-right: 6px; }
+  .info-grid .v { font-weight: 600; color: #333; }
+
+  .log-box {
+    background: #1e2227; color: #d5e0e8; border-radius: 12px;
+    padding: 14px 16px; font-family: Consolas, "Courier New", monospace;
+    font-size: 12.5px; line-height: 1.75; height: 240px; overflow-y: auto;
+    margin-top: 14px; white-space: pre-wrap; word-break: break-all;
+  }
+  .log-box .dim { color: #6b7a86; }
+  .log-box .ok-line { color: #4ade80; }
+  .log-box .err-line { color: #f87171; }
+  .log-box .step-line { color: #fbbf24; }
+
+  .toast {
+    position: fixed; top: 22px; left: 50%; transform: translateX(-50%);
+    background: #111827; color: #fff; padding: 10px 22px; border-radius: 24px;
+    font-size: 14px; opacity: 0; transition: opacity .3s; pointer-events: none; z-index: 99;
+    box-shadow: 0 6px 20px rgba(0,0,0,.2);
+  }
+  .toast.show { opacity: 1; }
+  footer { text-align: center; color: #bbb; font-size: 12px; margin-top: 26px; }
+  @media (max-width: 600px) {
+    .info-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>🎫 大麦抢票助手</h1>
+    <div class="sub">已预约模式 · 网页控制台 · 全程只需 3 步</div>
+    <div class="badge warn" id="appiumBadge">检测环境…</div>
+  </header>
+
+  <!-- 步骤 1 -->
+  <div class="card">
+    <div class="card-head">
+      <div class="step-num">1</div>
+      <div>
+        <div class="card-title">开票时间与购票数量</div>
+        <div class="card-desc">每单至少 1 张。请提前选好票档和对应人数的观演人，限购以大麦为准。</div>
+      </div>
+    </div>
+    <div class="row">
+      <input type="datetime-local" aria-label="开票时间" id="saleTime" />
+      <label class="quantity">购票数量 <input id="ticketCount" aria-label="购票数量" type="number" min="1" step="1" required inputmode="numeric" value="1" /> 张</label>
+      <button class="btn btn-red" id="saveTimeBtn">保存设置</button>
+    </div>
+    <div class="card-desc" role="status" id="savedSettings"></div>
+  </div>
+
+  <!-- 步骤 2 -->
+  <div class="card">
+    <div class="card-head">
+      <div class="step-num">2</div>
+      <div>
+        <div class="card-title">一键标定 · 手机预约</div>
+        <div class="card-desc">只读识别，不修改预约、不点击购买或提交订单。</div>
+      </div>
+    </div>
+    <div class="tip-box">
+      打开大麦预约页，确保底部显示<b>「已预约」</b>，已选场次和票档同时完整可见。遮挡时会轻滑列表补读。切换预约后请重新标定。<br>
+      如果停在已开票演出详情页，只标定购买按钮位置。
+    </div>
+    <div class="row">
+      <button class="btn btn-blue" id="calibrateBtn">🔧 开始标定</button>
+      <span id="readStatus" style="font-size:13px;color:#666">等待从手机读取</span>
+    </div>
+    <div style="margin-top:14px;font-size:14px;line-height:1.7" aria-live="polite">
+      <b>手机演出</b>　<span id="cShow">等待标定读取</span>
+      <div id="cSession"></div>
+      <div id="cSale"></div>
+      <div id="cCount"></div>
+      <button id="usePhoneTime" hidden>采用手机开抢时间并保存</button>
+    </div>
+    <details><summary style="cursor:pointer;font-size:13px;color:#666;margin-top:10px">查看配置坐标（与预约分开保存）</summary>
+    <div class="info-grid" id="coordGrid" style="display:none">
+      <div><span class="k">购买按钮</span><span class="v" id="cBuy">-</span></div>
+      <div><span class="k">确定按钮</span><span class="v" id="cConfirm">-</span></div>
+      <div><span class="k">确认订单</span><span class="v" id="cSubmit">-</span></div>
+    </div>
+    </details>
+  </div>
+
+  <!-- 步骤 3 -->
+  <div class="card">
+    <div class="card-head">
+      <div class="step-num">3</div>
+      <div>
+        <div class="card-title">一键启动抢票</div>
+        <div class="card-desc">程序会自动等到开票时间，瞬间执行抢票流程</div>
+      </div>
+    </div>
+    <div class="tip-box">
+      ⚠ 启动前准备：手机保持 USB 连接、屏幕常亮，<b>大麦 App 停在你要抢的「已预约」演出详情页</b>。<br>
+      请核对大麦默认场次、票档和观演人。到点会<b>提交真实订单</b>，遇到网络波动会点击明确的重试按钮。<br>
+      待付款时可能点击「去支付」。进入支付应用后仅检测密码提示。请提前核对免密设置。停止抢票无法撤销已发送的订单。
+    </div>
+    <div class="row">
+      <button class="btn btn-green" id="startBtn">🚀 开始抢票</button>
+      <button class="btn btn-blue" id="watchBtn">持续监听</button>
+      <button class="btn btn-red" id="stopWatchBtn" hidden>停止监听</button>
+    </div>
+    <div id="watchState" role="status" hidden></div>
+    <div class="card-desc">持续监听会立即开始。每轮间隔 5 秒，只读取大麦当前页面，不刷新库存、不登记、不下单。请保持亮屏并停在目标票档，点击「停止监听」结束。</div>
+  </div>
+
+  <!-- 日志 -->
+  <div class="card">
+    <div class="card-head">
+      <div class="card-title">运行日志</div>
+      <div style="margin-left:auto"><button class="btn btn-gray" id="clearLogBtn" style="padding:6px 14px;font-size:12px">清空</button></div>
+    </div>
+    <div class="log-box" id="logBox"></div>
+  </div>
+
+  <footer>本工具仅自动执行"已预约"购票流程，最终付款需在手机上手动完成 · 请合理使用</footer>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const logBox = $('logBox');
+let busy = false;
+
+function toast(msg) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+function appendLog(text) {
+  const div = document.createElement('div');
+  let cls = '';
+  if (text.includes('[ERR]') || text.includes('错误')) cls = 'err-line';
+  else if (text.includes('[ OK ]') || text.includes('成功') || text.includes('✓')) cls = 'ok-line';
+  else if (text.includes('[STEP]') || text.includes('======')) cls = 'step-line';
+  else if (text.startsWith('[')) cls = 'dim';
+  div.className = cls;
+  div.textContent = text;
+  logBox.appendChild(div);
+  if (logBox.childElementCount > 400) logBox.firstElementChild.remove();
+  logBox.scrollTop = logBox.scrollHeight;
+}
+
+function clearLog() { logBox.innerHTML = ''; }
+
+let savedCount, savedTime, reservation, readMessage = '';
+function showReservation() {
+  if (!reservation?.title) return;
+  const p = reservation;
+  $('readStatus').textContent = (readMessage ? '上次成功读取 · ' : '读取于 ') + p.read_at;
+  $('cShow').textContent = p.title;
+  $('cSession').textContent = '已预约 · ' + p.show + ' · ' + p.tier;
+  const opens = p.opens.slice(0, 16);
+  const differs = !!opens && opens !== savedTime;
+  $('cSale').textContent = opens ? '手机开抢时间 · ' + opens.replace('T',' ') +
+    (differs ? '（与网页设置不同）' : '（与网页一致）') : '手机未显示开抢时间，请核对网页设置';
+  $('cSale').style.color = differs ? '#ad4200' : '#176346';
+  $('cCount').textContent = '每单 ' + savedCount + ' 张，来自网页设置';
+  $('usePhoneTime').hidden = !differs;
+}
+function readStatus(message) {
+  readMessage = message;
+  $('readStatus').textContent = message;
+}
+function displaySaved(count) {
+  savedCount = count;
+  savedTime = $('saleTime').value;
+  $('savedSettings').textContent = savedTime ? '已保存 · 每单 ' + count + ' 张' : '请先设置并保存开票时间';
+  $('startBtn').textContent = '🚀 开始抢票 · ' + count + ' 张';
+  showReservation();
+}
+function changed() {
+  return $('ticketCount').valueAsNumber !== savedCount || $('saleTime').value !== savedTime;
+}
+for (const id of ['ticketCount', 'saleTime']) {
+  $(id).addEventListener('input', () => {
+    $('savedSettings').textContent = changed() ? '设置已修改，请先保存' : '已保存 · 每单 ' + savedCount + ' 张';
+  });
+}
+async function loadConfig(preserveInputs = false) {
+  try {
+    const r = await fetch('/api/config');
+    const cfg = await r.json();
+    if (!Number.isSafeInteger(cfg.ticket_count) || cfg.ticket_count < 1) throw Error('请检查购票数量或重启控制台');
+    reservation = cfg.reservation;
+    if (!preserveInputs) {
+      $('ticketCount').value = cfg.ticket_count;
+      $('saleTime').value = (cfg.sale_time || '').slice(0, 16);
+      displaySaved(cfg.ticket_count);
+    } else if (!readMessage) {
+      showReservation();
+    }
+    $('cBuy').textContent = fmtCoord(cfg.buy_button_x, cfg.buy_button_y);
+    $('cConfirm').textContent = fmtCoord(cfg.confirm_button_x, cfg.confirm_button_y);
+    $('cSubmit').textContent = fmtCoord(cfg.submit_button_x, cfg.submit_button_y);
+    $('coordGrid').style.display = 'grid';
+  } catch (e) {
+    appendLog('[ERR] 读取配置失败：' + e);
+  }
+}
+
+function fmtCoord(x, y) {
+  if (!x && !y) return '默认（自动）';
+  return '(' + x + ', ' + y + ')';
+}
+
+let lastWatch = '', statusVersion = 0;
+async function refreshStatus() {
+  const version = ++statusVersion;
+  try {
+    const r = await fetch('/api/status', {cache:'no-store'});
+    const s = await r.json();
+    if (version !== statusVersion) return;
+    const badge = $('appiumBadge');
+    if (s.appium_up) {
+      badge.textContent = '● Appium 已就绪';
+      badge.className = 'badge ok';
+    } else {
+      badge.textContent = '○ Appium 未启动（抢票时会自动启动）';
+      badge.className = 'badge warn';
+    }
+    setBusy(!!s.busy);
+    const watching = s.kind === '监听';
+    $('watchBtn').hidden = watching;
+    $('stopWatchBtn').hidden = !watching && s.kind !== '启动';
+    $('stopWatchBtn').textContent = watching ? '停止监听' : '停止抢票';
+    $('stopWatchBtn').disabled = !!s.stopping;
+    $('watchState').hidden = !watching;
+    if (watching) {
+      const line = s.stopping ? '正在停止…' : (s.last || '正在连接手机…');
+      $('watchState').textContent = '持续监听中 · ' + line;
+      $('watchState').classList.toggle('changed', line.includes('按钮显示'));
+      if (s.last && s.last !== lastWatch) {
+        appendLog('[监听] ' + s.last);
+        if (lastWatch.includes('缺货') && s.last.includes('按钮显示')) toast('页面按钮已变化，请查看手机');
+        lastWatch = s.last;
+      }
+    } else if (lastWatch) {
+      lastWatch = '';
+      appendLog('[监听] 已结束');
+    }
+  } catch (e) {
+    if (version === statusVersion && !$('watchState').hidden)
+      $('watchState').textContent = '控制台连接中断，正在重试，监听状态待确认';
+  }
+}
+
+function setBusy(v) {
+  busy = v;
+  $('calibrateBtn').disabled = v;
+  $('startBtn').disabled = v;
+  $('watchBtn').disabled = v;
+  $('usePhoneTime').disabled = v;
+  for (const id of ['ticketCount','saleTime','saveTimeBtn']) $(id).disabled = v;
+}
+
+async function streamTask(url, startMsg) {
+  if (busy) { toast('有任务正在运行，请稍候'); return; }
+  const calibrating = url === '/api/calibrate';
+  let result = '';
+  if (calibrating) {
+    readStatus('正在识别手机选中项…');
+    $('cShow').textContent = '正在读取…';
+    $('cSession').textContent = '';
+    $('cSale').textContent = '';
+    $('cCount').textContent = '';
+    $('usePhoneTime').hidden = true;
+  }
+  appendLog('');
+  appendLog('====== ' + startMsg + ' ======');
+  setBusy(true);
+  try {
+    const resp = await fetch(url, { method: 'POST',
+      body: calibrating ? null : JSON.stringify({ticket_count: savedCount}) });
+    if (!resp.ok) throw Error((await resp.json()).error);
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    let buf = '';
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      const parts = buf.split('\n\n');
+      buf = parts.pop();
+      for (const part of parts) {
+        if (!part.startsWith('data: ')) continue;
+        const jsonStr = part.slice(6);
+        try {
+          const obj = JSON.parse(jsonStr);
+          if (obj.line) {
+            appendLog(obj.line);
+            if (calibrating && obj.line.startsWith('手机演出：')) {
+              $('cShow').textContent = obj.line.slice(5);
+            }
+            if (calibrating && obj.line.startsWith('手机场次：')) {
+              $('cSession').textContent = obj.line.slice(5);
+            }
+            if (calibrating && obj.line.startsWith('[预约已同步]')) {
+              result = '已同步手机预约';
+              readStatus('');
+            } else if (calibrating && /^\[(未标定|详情页|ERR)\]/.test(obj.line)) {
+              result = obj.line;
+              readStatus(result);
+            }
+          }
+        } catch (e) { /* 忽略 */ }
+      }
+    }
+  } catch (e) {
+    appendLog('[ERR] 连接中断：' + e);
+  }
+  setBusy(false);
+  appendLog('');
+  if (calibrating && $('cShow').textContent === '正在读取…') {
+    $('cShow').textContent = '本次未读取预约，原配置保留';
+    if (!result) readStatus('读取失败，请查看运行日志');
+  }
+  toast(result || (calibrating ? '标定流程已结束' : '启动流程已结束'));
+  refreshStatus();
+  await loadConfig(calibrating);
+}
+
+$('usePhoneTime').onclick = () => {
+  if (!reservation?.opens || busy) return;
+  $('saleTime').value = reservation.opens.slice(0,16);
+  $('saveTimeBtn').click();
+};
+
+$('saveTimeBtn').addEventListener('click', async () => {
+  const count = $('ticketCount').valueAsNumber;
+  if (!Number.isSafeInteger(count) || count < 1) { toast('购票数量必须为正整数'); $('ticketCount').focus(); return; }
+  const val = $('saleTime').value;
+  if (!val) { toast('请先选择开票时间'); return; }
+  const sale = val.length === 16 ? val + ':00' : val;
+  try {
+    const r = await fetch('/api/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sale_time: sale, ticket_count: count })
+    });
+    const j = await r.json();
+    if (j.ok && j.ticket_count === count) {
+      if ($('saleTime').value === val && $('ticketCount').valueAsNumber === count) displaySaved(count);
+      toast('已保存，每单 ' + count + ' 张'); appendLog('[ OK ] ' + sale + ' · 每单 ' + count + ' 张');
+    }
+    else { toast(j.error || '保存失败'); }
+  } catch (e) {
+    toast('保存失败：' + e);
+  }
+});
+
+$('calibrateBtn').addEventListener('click', () => streamTask('/api/calibrate', '一键标定开始'));
+$('startBtn').addEventListener('click', () => {
+  if (!$('saleTime').value) { toast('请先设置并保存开票时间'); return; }
+  if (changed()) { toast('请先保存开票时间和购票数量'); return; }
+  streamTask('/api/start', '一键启动抢票 · ' + savedCount + ' 张');
+});
+$('clearLogBtn').addEventListener('click', clearLog);
+async function watchControl(stop) {
+  ++statusVersion;
+  const button = $(stop ? 'stopWatchBtn' : 'watchBtn');
+  button.disabled = true;
+  try {
+    const r = await fetch(stop ? '/api/watch/stop' : '/api/watch', {
+      method:'POST', headers:{'X-Damai-Control':'watch'}
+    });
+    const j = await r.json();
+    if (!j.ok) throw Error(j.error);
+    toast(stop ? '已请求停止当前任务' : '已开始只读监听');
+  } catch (e) {
+    toast(e.message);
+    button.disabled = false;
+  }
+  await refreshStatus();
+  if (stop) setTimeout(refreshStatus, 500);
+}
+$('watchBtn').onclick = () => watchControl(false);
+$('stopWatchBtn').onclick = () => watchControl(true);
+
+loadConfig();
+refreshStatus();
+setInterval(refreshStatus, 2500);
+</script>
+</body>
+</html>

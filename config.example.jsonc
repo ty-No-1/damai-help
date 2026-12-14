@@ -1,0 +1,33 @@
+{
+    "server_url": "http://127.0.0.1:4723",
+    "keyword": "",
+    "ticket_count": 1,
+    "damai_url": "",
+    "item_id": "",
+    "sale_time": "",
+    "buy_button_x": 0,
+    "buy_button_y": 0,
+    "confirm_button_x": 0.75,
+    "confirm_button_y": 0.92,
+    "submit_button_x": 0.85,
+    "submit_button_y": 0.92,
+    "ntp_sync": true,
+    "ntp_server": "ntp.aliyun.com",
+    "device_caps": {
+        "udid": "auto",
+        "deviceName": "auto",
+        "platformVersion": "auto"
+    },
+    "step_interval_ms": 50,
+    "page_wait_timeout_ms": 2000,
+    "retry_interval_ms": 150,
+    "retry_jitter_ms": 50,
+    "max_consecutive_fail": 5,
+    "risk_backoff_sec": 3.0,
+    "backoff_interval_ms": 400,
+    "coord_fallback": true,
+    "use_page_change_detect": true,
+    "change_threshold": 0.02,
+    "step_wait_fallback_ms": 500,
+    "max_retry": 0
+}

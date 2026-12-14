@@ -1,0 +1,20 @@
+{
+  "upstream": "https://gitee.com/luozhiqiang520/barley-automation-tool",
+  "local_changes": [
+    "Reservation calibration and ticket quantity",
+    "Read-only stock monitor",
+    "Page-aware order flow and retry handling",
+    "Windows portable launcher and offline tests"
+  ],
+  "target": "Windows 10/11 x64; Android 8+",
+  "runtime_versions": {
+    "python": "3.11.0",
+    "node": "24.22.1",
+    "appium": "4.1.0",
+    "uiautomator2": "10.8.5",
+    "java": "25.0.5.1",
+    "android_build_tools": "36.0.0"
+  },
+  "upstream_commit": "f6a6b96bfe879faee3adb95ffb19e17c078b4bed",
+  "version": "1.2.1"
+}
