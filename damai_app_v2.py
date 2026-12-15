@@ -388,7 +388,7 @@ PAYMENT_WORDS = ["收银台", "订单提交成功", "等待付款", "待支付",
 
 OUT_OF_STOCK = ("提交缺货登记", "缺货登记", "已售罄", "暂时缺货", "暂时无票", "无票")
 RESERVATION_ACTIONS = ("更新抢票预约", "提交抢票预约", "取消抢票预约", "预约抢票", "开售提醒", "立即候补", "已预约")
-STOCK_ACTIONS = OUT_OF_STOCK + RESERVATION_ACTIONS + ("立即预订", "立即购买", "立即抢购", "确定")
+STOCK_ACTIONS = OUT_OF_STOCK + RESERVATION_ACTIONS + purchase.BUY + ("确定",)
 
 
 def stock_action(png):
@@ -450,6 +450,11 @@ def warmup_ocr():
         return False
     try:
         engine = _get_ocr_engine()
+        if engine is not None and PILLOW_OK:
+            from PIL import ImageDraw
+            sample = Image.new("RGB", (240, 60), "white")
+            ImageDraw.Draw(sample).text((20, 10), "123456789", fill="black")
+            engine(sample.resize((480, 120)), use_det=False, use_cls=False)
         return engine is not None
     except Exception:
         return False
@@ -462,6 +467,9 @@ class GrabFlow:
         self._resolved_caps = None
         self._screen = None
         self.first_deadline = None
+        self.buy_activity = None
+        self.sku_matches = False
+        self.order_verified = False
         self.dry_run = False
         self.ticket_count = config.get("ticket_count", 1)
         if type(self.ticket_count) is not int or self.ticket_count < 1:
@@ -687,9 +695,10 @@ class GrabFlow:
     stock_labels = OUT_OF_STOCK
     booking_labels = RESERVATION_ACTIONS
 
-    def screen_words(self, region=None):
+    def screen_words(self, region=None, *, single_buy=False):
         if not OCR_AVAILABLE or not PILLOW_OK:
             return []
+        started = time.perf_counter()
         png = None
         if region and self._get_udid():
             try:
@@ -703,14 +712,30 @@ class GrabFlow:
         png = png or self._screenshot()
         if not png:
             return []
+        captured = time.perf_counter()
         with Image.open(_io.BytesIO(png)) as frame:
             if region:
                 if frame.size != self.screen_size():
                     return []
                 frame = frame.crop(region)
             w, h = frame.size
+            # Only used for the exact native purchase bar, never a guessed screen region.
+            if single_buy and region and 2 <= w/h <= 8:
+                try:
+                    line, _ = _get_ocr_engine()(frame.resize((round(90*w/h),90)),
+                                                use_det=False, use_cls=False)
+                    if line and len(line) == 1:
+                        label, score = line[0]
+                        label = re.sub(r"\s+", "", label)
+                        if label in purchase.BUY and score >= .96:
+                            info(f"底栏「{label}」截图 {(captured-started)*1000:.0f} ms，单行识别 {(time.perf_counter()-captured)*1000:.0f} ms")
+                            return [(label, region[0]+w//2, region[1]+h//2, True)]
+                except (TypeError, ValueError, IndexError):
+                    pass
             scale = min(1., 720 / w)
             rows, _ = _get_ocr_engine()(frame.resize((int(w*scale), int(h*scale))))
+        if region:
+            info(f"底栏截图 {(captured-started)*1000:.0f} ms，识别 {(time.perf_counter()-captured)*1000:.0f} ms")
         left, top = region[:2] if region else (0, 0)
         return [(re.sub(r"\s+", "", label), left + int(sum(x for x,y in box)/(4*scale)),
                  top + int(sum(y for x,y in box)/(4*scale)), True)
@@ -733,14 +758,25 @@ class GrabFlow:
         if self.dry_run:
             return "dry_run" if self._click_buy_button() else "retry"
         submitted = confirmed = entered = opened = False
+        assisted = False
+        last_state = None
         previous = None
         last_click = 0
         deadline = time.monotonic() + 15
         retries = 0
         try:
             while time.monotonic() < deadline:
+                started = time.perf_counter()
                 action, point = purchase.inspect_screen(self, submitted)
                 now = time.monotonic()
+                if action != last_state:
+                    info(f"页面状态 {action}，本轮识别 {(time.perf_counter()-started)*1000:.0f} ms")
+                    last_state = action
+                if action == "changed":
+                    continue
+                if action == "wrong_event":
+                    warn("当前演出与标定不一致，请核对手机页面")
+                    return "selection_failed"
                 if action == "password":
                     ok("已检测到支付密码输入页，所有操作已停止，请本人核对金额并付款")
                     return "success"
@@ -762,9 +798,6 @@ class GrabFlow:
                         warn("尚未读取到购票张数，请在手机上选好可购场次和票档。等待页面更新，不点击确定。")
                     previous = action
                     deadline = now + 15
-                    if not entered:
-                        warn("当前是未完成选择的选票页，请从演出详情页开始抢票。")
-                        return "selection_failed"
                 elif action == "booked" and not entered:
                     self._leave_booking()
                 elif action == "cashier":
@@ -780,8 +813,14 @@ class GrabFlow:
                         continue
                     if action == "sku":
                         if not entered:
-                            warn("请从目标演出详情页启动，未点击当前选票页")
-                            return "selection_failed"
+                            if not self.sku_matches or not all(self.config.get(k) for k in ("reservation_show","reservation_tier")):
+                                if previous != "unverified":
+                                    warn("选票页缺少匹配的预约信息，等待返回目标演出详情页")
+                                previous = "unverified"
+                                time.sleep(.15)
+                                continue
+                            assisted = True
+                            step("已进入匹配的选票页，接续选票；提交前核对场次、票价及张数")
                         try:
                             self._click_confirm_on_selection_page()
                         except Exception:
@@ -791,11 +830,20 @@ class GrabFlow:
                         confirmed = True
                     else:
                         if action == "buy":
+                            if self.buy_activity and self.driver.current_activity.lower() != self.buy_activity:
+                                info("识别期间已切换页面，丢弃原购买坐标")
+                                continue
+                            if entered or previous == "choose":
+                                step("已返回详情页，重新点击底部购买入口")
                             entered, confirmed = True, False
+                            assisted = False
                             step("从演出详情进入选票页")
                         elif action == "submit":
                             if not confirmed or submitted:
                                 return "unconfirmed"
+                            if assisted and not self.order_verified:
+                                warn("接续订单与标定信息无法完整匹配，未提交，请在手机核对")
+                                return "selection_failed"
                             submitted = True
                             step("提交订单，等待大麦反馈")
                         elif action == "handoff":
@@ -811,6 +859,9 @@ class GrabFlow:
                                 warn("已达到重试上限")
                                 break
                             step(f"响应繁忙或网络重试提示，第 {retries} 次")
+                        if action == "buy" and self.first_deadline is not None:
+                            info(f"开售至首条购买指令 {(time.time()-self.first_deadline)*1000:+.0f} ms")
+                            self.first_deadline = None
                         adb_tap(self._get_udid(), *point)
                     previous = action
                     last_click = time.monotonic()

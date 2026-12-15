@@ -1,4 +1,5 @@
 import unittest
+import io
 from unittest.mock import Mock, patch, call
 from xml.etree import ElementTree as ET
 from datetime import datetime
@@ -62,6 +63,7 @@ class Pages(unittest.TestCase):
         with patch.object(app, "adb_tap") as tap, patch.object(app, "time") as clock, \
                 patch.object(purchase, "inspect_screen", side_effect=pages):
             clock.monotonic.side_effect = iter(range(200))
+            clock.perf_counter.return_value = 0.
             result = self.flow.grab_once()
             return result, tap.call_args_list
 
@@ -77,6 +79,85 @@ class Pages(unittest.TestCase):
             ("wallet",None)] + [("again",(3,3))]*12)
         self.assertEqual(result, "unconfirmed")
         self.assertEqual(len(taps), 2)
+
+    def test_detail_no_second_full_ocr(self):
+        self.driver.page_source = '<root/>'
+        self.assertEqual(purchase.inspect_screen(self.flow,False)[0], "wait")
+        self.flow.screen_words.assert_called_once_with((302,2112,1080,2400))
+        self.flow.screen_words.return_value = [("立即购票",720,2290,True)]
+        self.assertEqual(purchase.inspect_screen(self.flow,False), ("buy",(720,2290)))
+
+    def test_kunming_single_line_buy_and_fallback(self):
+        import calibrate, rehearsal
+        for labels in (app.STOCK_ACTIONS, calibrate.KEYWORDS["buy"], rehearsal.KEYWORDS["buy"]):
+            self.assertIn("立即购票", labels)
+        del self.flow.screen_words
+        self.driver.page_source = ('<root><node resource-id="cn.damai:id/trade_project_detail_purchase_status_bar_container_fl" '
+                                   'bounds="[315,2238][1050,2373]" clickable="false"/></root>')
+        png = io.BytesIO()
+        Image.new("RGB", self.flow._screen).save(png, format="PNG")
+        self.driver.get_screenshot_as_png.return_value = png.getvalue()
+        with patch.object(app, "_get_ocr_engine") as engine:
+            ocr = engine.return_value
+            ocr.return_value = ([["立即购票", .986]], None)
+            self.assertEqual(purchase.inspect_screen(self.flow, False), ("buy", (682,2305)))
+            self.assertFalse(ocr.call_args.kwargs["use_det"])
+            ocr.side_effect = [([["立即购票",.7]],None),([],None)]
+            self.assertEqual(purchase.inspect_screen(self.flow,False)[0],"wait")
+            self.assertEqual(self.driver.get_screenshot_as_png.call_count,2)
+
+    def test_other_event_and_disabled_button(self):
+        self.flow.config["reservation_title"] = "昆明·测试"
+        self.driver.page_source = ('<root><node resource-id="cn.damai:id/info_v2_title_tv1" text="另一场"/>'
+                                   '<node text="立即购票" bounds="[315,2238][1050,2373]"/></root>')
+        self.assertEqual(purchase.inspect_screen(self.flow, False)[0], "wrong_event")
+        self.driver.page_source = ('<root><node resource-id="cn.damai:id/trade_project_detail_purchase_status_bar_container_fl" '
+                                   'bounds="[315,2238][1050,2373]" enabled="false"/></root>')
+        self.assertEqual(purchase.inspect_screen(self.flow, False)[0], "wait")
+        self.flow.screen_words.assert_not_called()
+
+    def test_stale_detail_never_taps(self):
+        self.driver.page_source = '<root/>'
+        def changed(rect):
+            self.driver.current_activity = "NcovSkuActivity"
+            self.driver.page_source = '<node text="缺货登记" bounds="[300,2200][1000,2300]"/>'
+            return [("立即购买",700,2250,True)]
+        self.flow.screen_words.side_effect = changed
+        with patch.object(app,"adb_tap") as tap:
+            self.assertEqual(self.flow.grab_once(), "watch")
+            tap.assert_not_called()
+
+    def test_manual_sku_wait_then_return_to_detail(self):
+        result, taps = self.run_pages([("choose",None),("buy",(1,1)),("sku",None),
+            ("submit",(2,2)),("password",None)])
+        self.assertEqual(result,"success")
+        self.assertEqual(taps,[call("",1,1),call("",2,2)])
+
+    def test_manual_handoff_and_mismatch(self):
+        self.flow.config.update(reservation_title="昆明·测试",reservation_show="2026-12-20 19:00",
+                                reservation_tier="看台317元")
+        def row(t):
+            return f'<node text="{t}" bounds="[20,500][500,620]"/>'
+        for show,tier,count,expected in [
+            ("2026.12.2019:00",317,1,True),("2026.12.1919:00",317,1,False),
+            ("2026.12.2019:00",680,1,False),("2026.12.2019:00",317,2,False)]:
+            self.driver.current_activity = "NcovSkuActivity"
+            self.driver.page_source = ('<root><node resource-id="cn.damai:id/tv_title" text="昆明·测试"/>'
+                '<node text="确定" bounds="[400,2200][1000,2300]"/></root>')
+            def load_quantity(_):
+                self.driver.page_source = self.driver.page_source.replace('</root>',
+                    '<node resource-id="cn.damai:id/tv_num" text="1"/></root>')
+            def confirm():
+                self.driver.current_activity = "DmOrderActivity"
+                self.driver.page_source = ('<root>'+row("【昆明】测试")+row(show)+row(f"￥{tier}.00票档")
+                    +row(f"×{count}张")+'<node text="立即提交" bounds="[400,2200][1000,2300]"/></root>')
+            def submit(*args):
+                self.driver.page_source = '<root>'+row('请输入支付密码')+'</root>'
+            with patch.object(app.time,"sleep",side_effect=load_quantity), patch.object(
+                    self.flow,"_click_confirm_on_selection_page",side_effect=confirm), patch.object(
+                    app,"adb_tap",side_effect=submit) as tap:
+                self.assertEqual(self.flow.grab_once(),"success" if expected else "selection_failed")
+                self.assertEqual(tap.call_count,int(expected))
 
     def test_stop_purchase(self):
         proc = Mock()

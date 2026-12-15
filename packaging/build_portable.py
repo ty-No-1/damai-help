@@ -12,8 +12,8 @@ import zipfile
 root = Path(__file__).resolve().parents[1]
 tools = root / "packaging"
 release = root / "release"
-out = release / "DamaiHelper-1.2.1"
-archive = release / "DamaiHelper-1.2.1-Windows-x64-Portable.zip"
+out = release / "DamaiHelper-1.2.2"
+archive = release / "DamaiHelper-1.2.2-Windows-x64-Portable.zip"
 
 
 def stage(source):

@@ -41,7 +41,7 @@ CONFIG_FILE = str(BASE_DIR / "config.jsonc")
 
 # 关键词与选择策略（与 calibrate.py 保持一致）
 KEYWORDS = {
-    "buy":     ["立即购买", "立即预定", "立即预订", "马上抢", "立即抢购", "立即抢"],
+    "buy":     list(damai.purchase.BUY),
     "confirm": ["确定", "确认"],
     "submit":  ["立即提交", "确认订单", "确定订单", "提交订单"],
 }

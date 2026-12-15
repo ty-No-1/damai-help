@@ -39,7 +39,7 @@ CONFIG_FILE = str(BASE_DIR / "config.jsonc")
 
 # OCR 关键词（按优先级排列）
 KEYWORDS = {
-    "buy":     ["立即购买", "立即预定", "立即预订", "马上抢", "立即抢购", "立即抢"],
+    "buy":     list(damai.purchase.BUY),
     "confirm": ["确定", "确认"],
     "submit":  ["立即提交", "确认订单", "确定订单", "提交订单"],
 }
