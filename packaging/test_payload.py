@@ -30,7 +30,8 @@ def wait_json(url, process):
     for _ in range(45):
         if process.poll() is not None: raise RuntimeError('Server exited: ' + str(process.returncode))
         try:
-            with urllib.request.urlopen(url, timeout=2) as response: return json.load(response)
+            # The console can spend two seconds probing the default Appium port.
+            with urllib.request.urlopen(url, timeout=6) as response: return json.load(response)
         except Exception: time.sleep(1)
     raise RuntimeError('Server readiness timed out: ' + url)
 
