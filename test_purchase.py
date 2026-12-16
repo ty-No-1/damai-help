@@ -74,6 +74,24 @@ class Pages(unittest.TestCase):
         self.assertEqual(result, "success")
         self.assertEqual(taps, [call("", i,i) for i in (1,1,2,3,3,4)])
 
+    def test_cashier_disables_later_retry(self):
+        result, taps = self.run_pages([("buy",(1,1)), ("sku",None), ("submit",(2,2)),
+            ("cashier",None), ("again",(3,3)), ("password",None)])
+        self.assertEqual(result, "success")
+        self.assertEqual(taps, [call("",1,1), call("",2,2)])
+
+    def test_fast_retry_uses_fresh_points(self):
+        pages = [("buy",(1,1)), ("sku",None), ("submit",(2,2)),
+                 ("again",(3,3)), ("again",(4,4)), ("again",(5,5)), ("password",None)]
+        self.flow._click_confirm_on_selection_page = Mock()
+        with patch.object(app, "adb_tap") as tap, patch.object(app, "time") as clock, \
+                patch.object(purchase, "inspect_screen", side_effect=pages):
+            # Two clock reads per repeated frame: 120 ms is too soon, 240 ms is ready.
+            clock.monotonic.side_effect = (i * .06 for i in range(100))
+            clock.perf_counter.return_value = 0.
+            self.assertEqual(self.flow.grab_once(), "success")
+            self.assertEqual(tap.call_args_list, [call("", i,i) for i in (1,2,3,5)])
+
     def test_wallet_launch_is_not_success(self):
         result, taps = self.run_pages([("buy",(1,1)),("sku",None),("submit",(2,2)),
             ("wallet",None)] + [("again",(3,3))]*12)
@@ -140,7 +158,7 @@ class Pages(unittest.TestCase):
             return f'<node text="{t}" bounds="[20,500][500,620]"/>'
         for show,tier,count,expected in [
             ("2026.12.2019:00",317,1,True),("2026.12.1919:00",317,1,False),
-            ("2026.12.2019:00",680,1,False),("2026.12.2019:00",317,2,False)]:
+            ("2026.12.2019:00",428,1,False),("2026.12.2019:00",317,2,False)]:
             self.driver.current_activity = "NcovSkuActivity"
             self.driver.page_source = ('<root><node resource-id="cn.damai:id/tv_title" text="昆明·测试"/>'
                 '<node text="确定" bounds="[400,2200][1000,2300]"/></root>')
@@ -190,11 +208,11 @@ class Reservation(unittest.TestCase):
         for y in (300,500):
             draw.rectangle((0,y,449,y+99),outline="red",width=2)
         engine = Mock(side_effect=[([(None,t,.99)],None) for t in
-            ("已预约","2026-12-27 18:30 12月14日13:00开抢","看台680元","更新抢票预约")])
-        data = reservation.recognize(tree,frame,engine,datetime.now())
-        self.assertEqual(data["tier"],"看台680元")
-        self.assertEqual(data["opens"],"2026-12-14T13:00:00")
+            ("已预约","2026-11-23 18:30 11月10日13:00开抢","看台428元","更新抢票预约")])
+        data = reservation.recognize(tree,frame,engine,datetime(2026,11,1))
+        self.assertEqual(data["tier"],"看台428元")
+        self.assertEqual(data["opens"],"2026-11-10T13:00:00")
         with self.assertRaises(ValueError):
-            reservation.recognize(tree,frame,engine,datetime.now())
+            reservation.recognize(tree,frame,engine,datetime(2026,11,1))
         with self.assertRaises(reservation.NeedScroll):
             reservation.selected(reservation.find(tree,"project_detail_perform_flowlayout"),frame,350,"场次")

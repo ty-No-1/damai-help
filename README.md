@@ -1,12 +1,18 @@
 # damai-help
 
-Windows 本地网页控制台，通过 USB、ADB 和 Appium 操作安卓手机上的大麦 App。当前源码版本为 1.2.2。
+Windows 本地网页控制台，通过 USB、ADB 和 Appium 操作安卓手机上的大麦 App。当前源码版本为 1.2.3。
 
 > **开始抢票会提交真实订单。** 使用前请核对演出、票档、数量、实名观演人及免密设置。已过开票时间时可能立即执行。停止任务无法撤销已发出的订单。请遵守平台规则。
 
 ## Windows 便携版
 
 从 [Releases](https://github.com/ty-No-1/damai-help/releases) 下载 Windows x64 Portable ZIP，完整解压到可写目录，双击 `DamaiHelper.exe`。运行前请先停止其他版本上的任务。
+
+### 1.2.3 更新
+
+- 对明确的重试按钮，每次重新识别位置，同一按钮最短重试间隔从 550 毫秒缩短至 200 毫秒。实际间隔受页面加载和识别速度影响。
+- 检测到收银台后停止点击，即使之后出现重试提示也只读等待。程序不会重复提交状态不明的订单。
+- 便携版使用空白配置，首次运行请重新设置开票时间和张数。
 
 ### 1.2.2 更新
 
@@ -52,7 +58,7 @@ adb devices
 ## 构建和发布
 
 - 本地控制台构建需要在虚拟环境安装 PyInstaller，然后运行 `build-local.ps1`。输出在 dist 目录，仍需本地运行环境。
-- Windows 便携包构建需要一份完整的离线运行环境目录，包含 runtime、drivers、手机组件及其 checksums.json 等文件。将之前的便携包解压到独立路径，用 Python 3.11 运行 `python packaging/build_portable.py "D:\DamaiHelper-1.2.1"`。输出目录 release/DamaiHelper-1.2.2 必须尚未存在。
+- Windows 便携包构建需要一份完整的离线运行环境目录，包含 runtime、drivers、手机组件及其 checksums.json 等文件。将之前的便携包解压到独立路径，用 Python 3.11 运行 `python packaging/build_portable.py "D:\DamaiHelper-1.2.2"`。输出目录 release/DamaiHelper-1.2.3 必须尚未存在。
 - 源码仓库不携带运行时、APK、个人配置和调试截图。请将便携 ZIP 作为 GitHub Release 附件单独发布。
 
 ## 来源与许可

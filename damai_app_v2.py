@@ -802,12 +802,15 @@ class GrabFlow:
                     self._leave_booking()
                 elif action == "cashier":
                     if previous != action:
-                        info("已到收银台或待付款页，等待支付密码提示")
+                        info("已到收银台或待付款页，停止点击，只读等待支付提示")
+                    opened = True
                     previous = action
                 elif action in ("buy", "sku", "submit", "again", "handoff"):
                     # Suppress repeated frames, while handling a changed page immediately.
-                    if action == previous and now-last_click < (1.2 if action == "sku" else .55):
-                        time.sleep(.08)
+                    # Only repeat a retry button identified on a fresh frame.
+                    interval = {"sku": 1.2, "again": .20}.get(action, .55)
+                    if action == previous and now-last_click < interval:
+                        time.sleep(min(.08, interval - (now-last_click)))
                         continue
                     if self.driver.current_package != "cn.damai":
                         continue
@@ -866,7 +869,7 @@ class GrabFlow:
                     previous = action
                     last_click = time.monotonic()
                     deadline = last_click + 15
-                time.sleep(.10)
+                time.sleep(.04 if action == "again" else .10)
         except Exception as exc:
             warn(f"页面操作中断：{exc}")
             if not submitted:
